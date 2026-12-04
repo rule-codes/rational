@@ -5,10 +5,7 @@ let package = Package(
     name: "rational",
     platforms: [.macOS(.v27), .iOS(.v27), .tvOS(.v27), .watchOS(.v27), .visionOS(.v27)],
     products: [
-        .library(name: "Rational", targets: ["Rational"]),
-
-        .library(name: "Rational Foundation Integration", targets: ["Rational Foundation Integration"]),
-        .library(name: "Rational Test Support", targets: ["Rational Test Support"]),
+        .library(name: "Rational", targets: ["Rational"])
     ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/integer", branch: "main"),
@@ -37,21 +34,6 @@ let package = Package(
             ],
             path: "Sources/Rational"
         ),
-
-        .target(
-            name: "Rational Foundation Integration",
-            dependencies: [
-                .target(name: "Rational")
-            ],
-            path: "Sources/Rational Foundation Integration"
-        ),
-        .target(
-            name: "Rational Test Support",
-            dependencies: [
-                .target(name: "Rational")
-            ],
-            path: "Tests/Support"
-        ),
         .testTarget(
             name: "Rational Tests",
             dependencies: [
@@ -65,7 +47,6 @@ let package = Package(
                 .product(name: "Division", package: "division"),
                 .product(name: "Magnitude", package: "magnitude"),
                 .product(name: "Polarity", package: "polarity"),
-                .target(name: "Rational Test Support"),
             ],
             path: "Tests/Rational Tests"
         ),

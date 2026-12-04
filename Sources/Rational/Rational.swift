@@ -110,8 +110,13 @@ extension Rational {
         return result
     }
 
-    public func root(_ degree: Int) -> Self? {
-        guard let n = numerator.root(degree), let d = denominator.root(degree) else { return nil }
+    /// The exact root of the given degree, or `nil` when it is not rational or the degree does not fit in `Int`.
+    public func root<T: Swift::BinaryInteger>(_ degree: T) -> Self? {
+        guard
+            let degree = Int(exactly: degree),
+            let n = numerator.root(degree),
+            let d = denominator.root(degree)
+        else { return nil }
         return Self(reducing: n, denominator: d)
     }
 
@@ -126,7 +131,7 @@ extension Rational {
 extension Rational {
 
     public func approximation<Scalar: BinaryFloatingPoint>(as type: Scalar.Type) -> Scalar {
-        let value = scaledApproximation(as: type)
+        let value = approximation(scaled: type)
         return Scalar(
             sign: numerator.isNegative ? .minus : .plus,
             exponent: Scalar.Exponent(clamping: value.exponent),
@@ -134,8 +139,10 @@ extension Rational {
         )
     }
 
-    public func scaledApproximation<Scalar: BinaryFloatingPoint>(
-        as type: Scalar.Type
+    /// The value as a significand and a power of two: `significand * 2^exponent`. The significand
+    /// stays in range also when the value itself is too large or too small for `Scalar`.
+    public func approximation<Scalar: BinaryFloatingPoint>(
+        scaled type: Scalar.Type
     ) -> (significand: Scalar, exponent: Int) {
         let n = numerator.scaledApproximation(as: type)
         let d = denominator.scaledApproximation(as: type)
