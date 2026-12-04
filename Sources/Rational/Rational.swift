@@ -148,6 +148,13 @@ extension Rational {
         let d = denominator.scaledApproximation(as: type)
         return (n.significand / d.significand, n.exponent - d.exponent)
     }
+
+    @available(*, deprecated, renamed: "approximation(scaled:)")
+    public func scaledApproximation<Scalar: BinaryFloatingPoint>(
+        as type: Scalar.Type
+    ) -> (significand: Scalar, exponent: Int) {
+        approximation(scaled: type)
+    }
 }
 
 extension Rational {
