@@ -58,10 +58,10 @@ extension Rational {
     }
 }
 
-extension Rational: Magnitude::Scalar {
+extension Rational: Magnitude.Scalar {
     public var isFinite: Bool { true }
 }
-extension Rational: Magnitude::Representable {
+extension Rational: Magnitude.Representable {
     public typealias Magnitude = Magnitude::Magnitude<Rational>
     public var magnitude: Magnitude { Self.trapping { try Magnitude(validating: absolute) } }
 }
@@ -144,8 +144,8 @@ extension Rational {
     public func approximation<Scalar: BinaryFloatingPoint>(
         scaled type: Scalar.Type
     ) -> (significand: Scalar, exponent: Int) {
-        let n = numerator.scaledApproximation(as: type)
-        let d = denominator.scaledApproximation(as: type)
+        let n = numerator.approximation(scaled: type)
+        let d = denominator.approximation(scaled: type)
         return (n.significand / d.significand, n.exponent - d.exponent)
     }
 
