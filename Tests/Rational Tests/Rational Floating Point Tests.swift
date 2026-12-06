@@ -59,10 +59,10 @@ extension `Rational Floating Point Tests` {
 
     @Suite struct `Rounding to a denominator finds the nearest fraction` {
         @Test func `A fixed denominator gives the nearest multiple with ties away from zero`() throws {
-            try (-40...40).forEach { numerator in
-                try (1...12).forEach { denominator in
+            for numerator in (-40...40) {
+                for denominator in (1...12) {
                     let value = try Rational(numerator: numerator, denominator: denominator)
-                    try [1, 2, 3, 8, 120].forEach { grid in
+                    for grid in [1, 2, 3, 8, 120] {
                         let result = try value.rounded(denominator: grid)
                         #expect((result * Rational(grid)).denominator == 1)
                         let distance = (result - value).absolute * Rational(grid) * 2
@@ -77,10 +77,10 @@ extension `Rational Floating Point Tests` {
         }
 
         @Test func `A bounded denominator gives the closest fraction found by brute force`() throws {
-            try (-24...24).forEach { numerator in
-                try (1...16).forEach { denominator in
+            for numerator in (-24...24) {
+                for denominator in (1...16) {
                     let value = try Rational(numerator: numerator, denominator: denominator)
-                    try (1...7).forEach { bound in
+                    for bound in (1...7) {
                         let candidates = try (1...bound).flatMap { q in
                             let scaled = value * Rational(q)
                             return try [scaled.floor, scaled.ceiling].map { try Rational(numerator: $0, denominator: Integer(q)) }

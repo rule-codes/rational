@@ -45,7 +45,7 @@ extension `Rational Universal Tests` {
         }
 
         @Test func `Every description reads back as the same value`() throws {
-            try (-30...30).forEach { numerator in
+            for numerator in (-30...30) {
                 try (-7...7).filter { $0 != 0 }.forEach { denominator in
                     let value = try Rational(numerator: numerator, denominator: denominator)
                     #expect(Rational(String(describing: value)) == value)
