@@ -1,6 +1,6 @@
 # rational
 
-Use this package when you need an exact fraction: a factor, a quantity or an intermediate result that must never round or overflow, such as a unit conversion factor or a sum of many small parts. Start from `Rational`; wrap it in `Tagged<Tag, Rational>` when the quantity belongs to a domain that must not mix with others. When the fraction converts between two typed domains, use the sibling swift-ratio. When values must round in base ten, use swift-decimal. When an approximate floating-point factor is good enough, use swift-scale.
+Use this package when you need an exact fraction: a factor, a quantity or an intermediate result that must never round or overflow, such as a unit conversion factor or a sum of many small parts. Start from `Rational`; wrap it in `Tagged<Tag, Rational>` when the quantity belongs to a domain that must not mix with others. When the fraction converts between two typed domains, use the sibling ratio. When values must round in base ten, use decimal. When an approximate floating-point factor is good enough, use scale.
 
 ## Laws
 
