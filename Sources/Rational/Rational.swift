@@ -36,10 +36,6 @@ extension Rational {
         }
     }
 
-    /// Evaluates `body`, whose failure would violate an invariant of the call site.
-    ///
-    /// Used for exact division by a non-zero common divisor and for validating
-    /// values that are valid by construction.
     internal static func trapping<T, Failure: Swift::Error>(_ body: () throws(Failure) -> T) -> T {
         do {
             return try body()
@@ -110,7 +106,6 @@ extension Rational {
         return result
     }
 
-    /// The exact root of the given degree, or `nil` when it is not rational or the degree does not fit in `Int`.
     public func root<T: Swift::BinaryInteger>(_ degree: T) -> Self? {
         guard
             let degree = Int(exactly: degree),
@@ -139,8 +134,6 @@ extension Rational {
         )
     }
 
-    /// The value as a significand and a power of two: `significand * 2^exponent`. The significand
-    /// stays in range also when the value itself is too large or too small for `Scalar`.
     public func approximation<Scalar: BinaryFloatingPoint>(
         scaled type: Scalar.Type
     ) -> (significand: Scalar, exponent: Int) {
@@ -205,20 +198,15 @@ extension Rational {
 }
 
 extension Rational {
-    /// The greatest whole number not above the value: 7/2 gives 3 and -7/2 gives -4.
     public var floor: Integer {
         let division = Self.trapping { try numerator.quotientAndRemainder(dividingBy: denominator) }
         return division.remainder.isNegative ? division.quotient - .one : division.quotient
     }
 
-    /// The least whole number not below the value: 7/2 gives 4 and -7/2 gives -3.
     public var ceiling: Integer { -(-self).floor }
 }
 
 extension Rational {
-    /// The exact value of a finite binary floating-point number: 0.1 as a `Double` is
-    /// 3602879701896397/36028797018963968. Every finite value fits, so converting the result back
-    /// with `approximation(as:)` gives the same value. Infinity and NaN are unrepresentable.
     public init<Scalar: Swift::BinaryFloatingPoint>(exactly value: Scalar) throws(Error) {
         guard value.isFinite else { throw .unrepresentable }
         let bias = (1 << (Scalar.exponentBitCount - 1)) - 1
@@ -229,20 +217,12 @@ extension Rational {
         self = value.sign == .minus ? -(whole * scale) : whole * scale
     }
 
-    /// The nearest multiple of one over `denominator`, which must be positive. Its distance to the
-    /// value is at most half of one over `denominator`; a tie rounds away from zero, as `rounded()`
-    /// does for floating point (5/8 to quarters is 3/4, -5/8 is -3/4). The result is reduced.
     public func rounded(denominator: Integer) throws(Error) -> Self {
         guard denominator > .zero else { throw .denominator }
         let steps = (self * Self(denominator)).absolute + .half
         return Self(reducing: numerator.isNegative ? -steps.floor : steps.floor, denominator: denominator)
     }
 
-    /// The nearest rational whose denominator is at most the range's bound, which must be positive:
-    /// no fraction with a denominator in `1...bound` lies closer to the value. A tie rounds away from
-    /// zero. A value whose denominator is already within the bound is returned unchanged. Found by
-    /// continued fractions: the two closest fractions on either side are a convergent and a
-    /// semiconvergent.
     public func rounded(denominator range: PartialRangeThrough<Integer>) throws(Error) -> Self {
         let bound = range.upperBound
         guard bound > .zero else { throw .denominator }
@@ -295,10 +275,6 @@ extension Rational: Swift::ExpressibleByIntegerLiteral {
 
 extension Rational: Swift::LosslessStringConvertible {
 
-    /// Reads either `numerator/denominator`, each an optionally signed run of decimal digits with a
-    /// non-zero denominator, or a decimal: an optional sign, one or more digits and optionally a
-    /// point followed by one or more digits (`3`, `-12.25`, `+0.50`). A decimal is read exactly as
-    /// its digits over a power of ten, with no floating point on the way. Anything else is `nil`.
     public init?(_ description: String) {
         if description.utf8.contains(UInt8(ascii: ".")) {
             self.init(decimal: description)
