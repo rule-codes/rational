@@ -234,9 +234,9 @@
         }
 
         @Test
-        func `Rational.init(_:) 2 parses a fraction`() {
+        func `Rational.init(_:) parses a fraction`() {
             // CEILING: The text splits into parts, each part is parsed into an integer, and the fraction reduces.
-            Self.record("Rational.init(_:) 2", expected: 13) {
+            Self.record("Rational.init(_:)", expected: 13) {
                 Benchmark.consume(Rational("3/4"))
             }
         }
