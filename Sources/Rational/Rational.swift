@@ -19,6 +19,11 @@ extension Rational {
         self.denominator = .one
     }
 
+    internal init(reduced numerator: Integer, denominator: Integer) {
+        self.numerator = numerator
+        self.denominator = denominator
+    }
+
     internal init(reducing numerator: Integer, denominator: Integer) {
         precondition(!denominator.isZero)
         if numerator.isZero {
@@ -45,12 +50,16 @@ extension Rational {
     }
 
     public static var zero: Self { Self(Integer.zero) }
-    public static var one: Self { Self(Integer.one) }
-    public static var half: Self { Self(reducing: .one, denominator: 2) }
+    public static var one: Self {
+        let one = Integer.one
+        return Self(reduced: one, denominator: one)
+    }
+    public static var half: Self { Self(reduced: .one, denominator: Integer(2)) }
+    internal var isIntegral: Bool { denominator.exactly(UInt.self) == 1 }
     public var polarity: Polarity? { numerator.isZero ? nil : numerator.isNegative ? .negative : .positive }
     public var absolute: Self { numerator.isNegative ? -self : self }
     public static prefix func - (value: Self) -> Self {
-        Self(reducing: -value.numerator, denominator: value.denominator)
+        Self(reduced: -value.numerator, denominator: value.denominator)
     }
 }
 
@@ -112,7 +121,7 @@ extension Rational {
             let n = numerator.root(degree),
             let d = denominator.root(degree)
         else { return nil }
-        return Self(reducing: n, denominator: d)
+        return Self(reduced: n, denominator: d)
     }
 
     public static func + (lhs: Self, rhs: Self) -> Self { lhs.adding(rhs) }
@@ -173,7 +182,7 @@ extension Rational {
     }
 
     public func integer<T: Swift::FixedWidthInteger>(as type: T.Type) throws(Error) -> T {
-        guard denominator == .one else { throw .inexact }
+        guard isIntegral else { throw .inexact }
         guard !numerator.isNegative || T.isSigned else { throw .unrepresentable }
         guard let result = numerator.exactly(type) else { throw .overflow }
         return result
@@ -186,7 +195,7 @@ extension Rational {
     public func quotient<T: Swift::FixedWidthInteger>(dividing value: T) throws(Error) -> (quotient: T, remainder: T) {
         guard !numerator.isZero else { throw .zero }
         guard !numerator.isNegative else { throw .unrepresentable }
-        guard denominator == .one else { throw .inexact }
+        guard isIntegral else { throw .inexact }
         var result = Self.trapping { try Integer(value).quotientAndRemainder(dividingBy: numerator) }
         if result.remainder.isNegative {
             result.quotient -= .one
@@ -203,7 +212,10 @@ extension Rational {
         return division.remainder.isNegative ? division.quotient - .one : division.quotient
     }
 
-    public var ceiling: Integer { -(-self).floor }
+    public var ceiling: Integer {
+        let division = Self.trapping { try numerator.quotientAndRemainder(dividingBy: denominator) }
+        return division.remainder.isZero || numerator.isNegative ? division.quotient : division.quotient + .one
+    }
 }
 
 extension Rational {
@@ -211,10 +223,28 @@ extension Rational {
         guard value.isFinite else { throw .unrepresentable }
         let bias = (1 << (Scalar.exponentBitCount - 1)) - 1
         let encoded = Int(value.exponentBitPattern)
-        let hidden = encoded == 0 ? Integer.zero : Self.trapping { () throws(Error) in try Self(2).raised(to: Scalar.significandBitCount) }.numerator
-        let whole = Self(Integer(value.significandBitPattern) + hidden)
-        let scale = Self.trapping { () throws(Error) in try Self(2).raised(to: max(encoded, 1) - bias - Scalar.significandBitCount) }
-        self = value.sign == .minus ? -(whole * scale) : whole * scale
+        var significand = value.significandBitPattern
+        if encoded != 0 { significand |= 1 << Scalar.significandBitCount }
+        guard significand != 0 else {
+            self = .zero
+            return
+        }
+        let shift = significand.trailingZeroBitCount
+        significand >>= shift
+        let exponent = max(encoded, 1) - bias - Scalar.significandBitCount + shift
+        let whole = Integer(significand)
+        let signed = value.sign == .minus ? -whole : whole
+        self =
+            exponent >= 0
+            ? Self(reduced: signed * Self.power(two: exponent), denominator: .one)
+            : Self(reduced: signed, denominator: Self.power(two: -exponent))
+    }
+
+    internal static func power(two exponent: Int) -> Integer {
+        if exponent < UInt64.bitWidth { return Integer(UInt64(1) << UInt64(exponent)) }
+        let half = power(two: exponent / 2)
+        let square = half * half
+        return exponent.isMultiple(of: 2) ? square : square * Integer(2)
     }
 
     public func rounded(denominator: Integer) throws(Error) -> Self {
@@ -259,7 +289,7 @@ extension Rational: Swift::Comparable {
 
 extension Rational: Swift::CustomStringConvertible {
     public var description: String {
-        denominator == 1 ? numerator.description : numerator.description + "/" + denominator.description
+        isIntegral ? numerator.description : numerator.description + "/" + denominator.description
     }
 }
 
