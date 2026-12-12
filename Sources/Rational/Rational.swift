@@ -74,7 +74,7 @@ extension Rational: Magnitude.Representable {
 extension Rational {
     public func inverted() throws(Error) -> Self {
         guard !numerator.isZero else { throw .zero }
-        return Self(reducing: denominator, denominator: numerator)
+        return Self(reduced: numerator.isNegative ? -denominator : denominator, denominator: numerator.absolute)
     }
 
     public func adding(_ other: Self) -> Self {
