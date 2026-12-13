@@ -5,11 +5,11 @@
 
     extension Allocations {
         // WHY: never mutated after init; the count reads it so the call is not folded at compile time.
-        nonisolated(unsafe) static let fraction: Rational = try! Rational(numerator: 3, denominator: 4)
+        nonisolated(unsafe) static let fraction: Rational = Rational("3/4") ?? .zero
         // WHY: never mutated after init; the count reads it so the call is not folded at compile time.
-        nonisolated(unsafe) static let other: Rational = try! Rational(numerator: 5, denominator: 6, polarity: .negative)
+        nonisolated(unsafe) static let other: Rational = Rational("-5/6") ?? .zero
         // WHY: never mutated after init; the count reads it so the call is not folded at compile time.
-        nonisolated(unsafe) static let square: Rational = try! Rational(numerator: 9, denominator: 4)
+        nonisolated(unsafe) static let square: Rational = Rational("9/4") ?? .zero
         // WHY: never mutated after init; the count reads it so the call is not folded at compile time.
         nonisolated(unsafe) static let whole: Rational = Rational(3)
         // WHY: never mutated after init; the count reads it so the call is not folded at compile time.
@@ -119,14 +119,14 @@
         func `Rational.divided(by:) multiplies by the inverse`() {
             // CEILING: The greatest common divisors, quotients and products are new integers, and each value keeps its words on the heap.
             Self.record("Rational.divided(by:)", expected: 19) {
-                Benchmark.consume(try? Self.fraction.divided(by: Self.other))
+                do throws(Rational.Error) { Benchmark.consume(try Self.fraction.divided(by: Self.other)) } catch {}
             }
         }
 
         @Test
         func `Rational.inverted() swaps a reduced fraction`() {
             Self.record("Rational.inverted()", expected: 0) {
-                Benchmark.consume(try? Self.fraction.inverted())
+                do throws(Rational.Error) { Benchmark.consume(try Self.fraction.inverted()) } catch {}
             }
         }
 
@@ -134,7 +134,7 @@
         func `Rational.applying(to:) multiplies and converts back`() {
             // CEILING: The integer becomes a rational, is multiplied and is converted back.
             Self.record("Rational.applying(to:)", expected: 13) {
-                Benchmark.consume(try? Self.fraction.applying(to: Self.eight))
+                do throws(Rational.Error) { Benchmark.consume(try Self.fraction.applying(to: Self.eight)) } catch {}
             }
         }
 
@@ -142,7 +142,7 @@
         func `Rational.quotient(dividing:) divides an integer`() {
             // CEILING: The integer, quotient and remainder are new integers.
             Self.record("Rational.quotient(dividing:)", expected: 3) {
-                Benchmark.consume(try? Self.whole.quotient(dividing: Self.eight))
+                do throws(Rational.Error) { Benchmark.consume(try Self.whole.quotient(dividing: Self.eight)) } catch {}
             }
         }
 
@@ -221,7 +221,7 @@
         func `Rational.init(exactly:) keeps the significand and its power of two`() {
             // CEILING: The odd significand and the power of two each keep their words on the heap.
             Self.record("Rational.init(exactly:)", expected: 2) {
-                Benchmark.consume(try? Rational(exactly: Self.real))
+                do throws(Rational.Error) { Benchmark.consume(try Rational(exactly: Self.real)) } catch {}
             }
         }
 

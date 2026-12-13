@@ -34,15 +34,3 @@ extension Tagged where Underlying == Rational, Tag: ~Copyable & ~Escapable {
     public static func += (lhs: inout Self, rhs: Self) { lhs = lhs + rhs }
     public static func -= (lhs: inout Self, rhs: Self) { lhs = lhs - rhs }
 }
-
-extension Property {
-    public func exact<T: ~Copyable & ~Escapable>(_ other: Base) -> Base
-    where Tag == Addition, Base == Tagged<T, Rational> {
-        base.adding(other)
-    }
-
-    public func exact<T: ~Copyable & ~Escapable>(_ other: Base) -> Base
-    where Tag == Subtraction, Base == Tagged<T, Rational> {
-        base.subtracting(other)
-    }
-}

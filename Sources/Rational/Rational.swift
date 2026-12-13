@@ -1,6 +1,9 @@
+public import Addition
 public import Integer
 public import Magnitude
 public import Polarity
+public import Property
+public import Subtraction
 
 public struct Rational: Hashable, Sendable {
     public let numerator: Integer
@@ -109,7 +112,7 @@ extension Rational {
         var result = Self.one
         while !count.isZero {
             if count.isOdd { result *= factor }
-            count = Self.trapping { try count.quotientAndRemainder(dividingBy: 2).quotient }
+            count = Self.trapping { () throws(Integer.Error) in try count.quotientAndRemainder(dividingBy: 2).quotient }
             if !count.isZero { factor *= factor }
         }
         return result
@@ -150,13 +153,6 @@ extension Rational {
         let d = denominator.approximation(scaled: type)
         return (n.significand / d.significand, n.exponent - d.exponent)
     }
-
-    @available(*, deprecated, renamed: "approximation(scaled:)")
-    public func scaledApproximation<Scalar: BinaryFloatingPoint>(
-        as type: Scalar.Type
-    ) -> (significand: Scalar, exponent: Int) {
-        approximation(scaled: type)
-    }
 }
 
 extension Rational {
@@ -196,7 +192,7 @@ extension Rational {
         guard !numerator.isZero else { throw .zero }
         guard !numerator.isNegative else { throw .unrepresentable }
         guard isIntegral else { throw .inexact }
-        var result = Self.trapping { try Integer(value).quotientAndRemainder(dividingBy: numerator) }
+        var result = Self.trapping { () throws(Integer.Error) in try Integer(value).quotientAndRemainder(dividingBy: numerator) }
         if result.remainder.isNegative {
             result.quotient -= .one
             result.remainder += numerator
@@ -329,5 +325,29 @@ extension Rational: Swift::LosslessStringConvertible {
             let scale = Integer("1" + String(repeating: "0", count: parts[1].count))
         else { return nil }
         self.init(reducing: negative ? -whole : whole, denominator: scale)
+    }
+}
+
+extension Rational {
+    public var add: Property<Addition, Self> { Property(self) }
+    public var subtract: Property<Subtraction, Self> { Property(self) }
+}
+
+extension Rational {
+    public init(seconds duration: Swift::Duration) {
+        let (seconds, attoseconds) = duration.components
+        self = Self(Integer(seconds)) + Self(reducing: Integer(attoseconds), denominator: Integer(1_000_000_000_000_000_000 as Int64))
+    }
+}
+
+extension Rational: Swift::ExpressibleByFloatLiteral {
+    public init(floatLiteral value: Swift::Double) {
+        let parts = value.description.split(separator: "e", maxSplits: 1)
+        self = Self.trapping { () throws(Error) in
+            guard let digits = parts.first.flatMap({ Self(String($0)) }) else { throw .unrepresentable }
+            guard parts.count == 2 else { return digits }
+            guard let exponent = Int(String(parts[1])) else { throw .unrepresentable }
+            return try digits * Self(10).raised(to: exponent)
+        }
     }
 }
