@@ -158,7 +158,7 @@ extension Rational {
     ) -> (units: UInt128, unit: Int) {
         guard !numerator.isZero else { return (0, 0) }
         let magnitude = numerator.absolute
-        var exponent = magnitude.bitWidth - denominator.bitWidth
+        var exponent = magnitude.length - denominator.length
         let below =
             exponent >= 0
             ? magnitude < denominator * Self.power(two: exponent)
