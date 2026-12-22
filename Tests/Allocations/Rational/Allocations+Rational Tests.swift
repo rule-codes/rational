@@ -210,9 +210,8 @@
         }
 
         @Test
-        func `Rational.init(_:) converts an integer`() {
-            // CEILING: The integer and the denominator one each keep their words on the heap.
-            Self.record("Rational.init(_:)", expected: 2) {
+        func `Rational.init(_:) converts a small integer without allocating`() {
+            Self.record("Rational.init(_: T)", expected: 0) {
                 Benchmark.consume(Rational(Self.eight))
             }
         }
@@ -234,10 +233,12 @@
         }
 
         @Test
-        func `Rational.init(_:) parses a fraction`() {
-            // CEILING: The text splits into parts, each part is parsed into an integer, and the fraction reduces.
-            Self.record("Rational.init(_:)", expected: 13) {
+        func `Rational.init(_:) parses or refuses short text without allocating`() {
+            Self.record("Rational.init(_: String)", expected: 0) {
                 Benchmark.consume(Rational("3/4"))
+            }
+            Self.record("Rational.init(_: String)", expected: 0) {
+                Benchmark.consume(Rational(""))
             }
         }
     }

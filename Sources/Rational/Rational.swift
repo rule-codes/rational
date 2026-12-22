@@ -306,9 +306,9 @@ extension Rational: Swift::LosslessStringConvertible {
             self.init(decimal: description)
             return
         }
-        let parts = description.split(separator: "/", omittingEmptySubsequences: false)
-        guard (1...2).contains(parts.count), let n = Integer(String(parts[0])) else { return nil }
-        let d = parts.count == 2 ? Integer(String(parts[1])) : .one
+        let slash = description.utf8.firstIndex(of: UInt8(ascii: "/"))
+        guard let n = Integer(String(description[..<(slash ?? description.endIndex)])) else { return nil }
+        let d = slash.map { Integer(String(description[description.utf8.index(after: $0)...])) } ?? .one
         guard let d, !d.isZero else { return nil }
         self.init(reducing: n, denominator: d)
     }
