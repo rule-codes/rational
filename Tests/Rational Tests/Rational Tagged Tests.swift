@@ -22,6 +22,11 @@ extension `Rational Tagged Tests`.`Rational arithmetic preserves the tagged quan
         #expect(half + third == sum)
         #expect(sum - third == half)
         #expect(half + (-half) == .zero)
+        var running = half
+        running += third
+        #expect(running == sum)
+        running -= half
+        #expect(running == third)
         #expect(half == .half && Tagged<Unit, Rational>.half + .half == .one)
     }
 

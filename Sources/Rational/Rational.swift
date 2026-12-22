@@ -48,7 +48,7 @@ extension Rational {
         do {
             return try body()
         } catch {
-            preconditionFailure("Invariant violated")
+            preconditionFailure()
         }
     }
 
@@ -314,7 +314,7 @@ extension Rational: Swift::LosslessStringConvertible {
     }
 
     private init?(decimal text: String) {
-        var digits = text.utf8[...]
+        var digits = Substring(text).utf8
         let negative = digits.first == UInt8(ascii: "-")
         if negative || digits.first == UInt8(ascii: "+") { digits = digits.dropFirst() }
         let parts = digits.split(separator: UInt8(ascii: "."), omittingEmptySubsequences: false)

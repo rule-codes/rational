@@ -32,6 +32,11 @@ extension `Rational Tests`.`Rationals preserve canonical fractions through exact
                         let rhs = try Rational(numerator: right.magnitude, denominator: b, polarity: right < 0 ? .negative : .positive)
                         let expected = try Rational(left * Int128(b) + right * Int128(a)).divided(by: Rational(Int128(a * b)))
                         #expect(lhs.adding(rhs) == expected)
+                        var running = lhs
+                        running += rhs
+                        #expect(running == expected)
+                        running -= rhs
+                        #expect(running == lhs)
                         #expect(lhs.subtracting(rhs).adding(rhs) == lhs)
                         #expect((lhs < rhs) == (left * Int128(b) < right * Int128(a)))
                         let product = try Rational(left * right).divided(by: Rational(Int128(a * b)))
