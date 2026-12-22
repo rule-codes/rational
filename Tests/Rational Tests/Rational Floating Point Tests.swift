@@ -138,3 +138,55 @@ extension `Rational Floating Point Tests` {
 private func powerOfTwo(_ exponent: Int) -> Integer {
     (0..<exponent).reduce(Integer.one) { value, _ in value * 2 }
 }
+
+extension `Rational Floating Point Tests` {
+    @Suite struct `Approximation rounds once to the nearest value` {
+        @Test func `Short decimals give the value the same digits give`() throws {
+            #expect(try #require(Rational("0.73627062")).approximation(as: Float.self) == 0.73627062)
+            #expect(try #require(Rational("-666395.02")).approximation(as: Float.self) == -666395.02)
+            #expect(try #require(Rational("0.4702")).approximation(as: Float16.self) == 0.4702)
+        }
+
+        @Test func `A quotient just above a midpoint is not rounded twice`() throws {
+            let value = try #require(Rational("9007199254740995/3"))
+            #expect(value.approximation(as: Double.self).bitPattern == 0x4325_5555_5555_5557)
+            let scaled = value.approximation(scaled: Double.self)
+            #expect(Double(sign: .plus, exponent: scaled.exponent, significand: scaled.significand).bitPattern == 0x4325_5555_5555_5557)
+        }
+
+        @Test func `Ties round to the even neighbour, among subnormals too`() throws {
+            #expect(try #require(Rational("9007199254740993")).approximation(as: Double.self) == 9_007_199_254_740_992)
+            #expect(try #require(Rational("-9007199254740995")).approximation(as: Double.self) == -9_007_199_254_740_996)
+            let unit = powerOfTwo(24)
+            #expect(try Rational(numerator: 5, denominator: unit * 2).approximation(as: Float16.self) == 2 * Float16.leastNonzeroMagnitude)
+            #expect(try Rational(numerator: 7, denominator: unit * 2).approximation(as: Float16.self) == 4 * Float16.leastNonzeroMagnitude)
+            #expect(Rational(powerOfTwo(16)).approximation(as: Float16.self) == .infinity)
+        }
+
+        @Test func `The scaled form has no least exponent`() throws {
+            let tiny = try Rational(numerator: -3, denominator: powerOfTwo(5000))
+            let scaled = tiny.approximation(scaled: Double.self)
+            #expect(scaled.significand == -1.5)
+            #expect(scaled.exponent == -4999)
+            #expect(Rational.zero.approximation(scaled: Double.self) == (0, 0))
+        }
+
+        @Test func `A float literal reads as written only up to fifteen significant digits`() throws {
+            let value: Rational = 0.123456789012345
+            #expect(value == Rational("123456789012345/1000000000000000"))
+            let longer: Rational = 0.1000000000000000000001
+            #expect(longer == Rational("1/10"))
+        }
+    }
+}
+
+extension `Rational Floating Point Tests` {
+    @Suite struct `A root of a degree above the largest Int exists where the root does` {
+        @Test func `One, zero and minus one are their own root of the largest odd degree`() {
+            #expect(Rational.one.root(UInt64.max) == .one)
+            #expect(Rational.zero.root(UInt64.max) == .zero)
+            #expect((-Rational.one).root(UInt64.max) == -Rational.one)
+            #expect(Rational(2).root(UInt64.max) == nil)
+        }
+    }
+}

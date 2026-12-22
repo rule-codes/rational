@@ -29,11 +29,6 @@ extension Rational {
 
     internal init(reducing numerator: Integer, denominator: Integer) {
         precondition(!denominator.isZero)
-        if numerator.isZero {
-            self.numerator = .zero
-            self.denominator = .one
-            return
-        }
         let common = Integer.gcd(numerator, denominator)
         let sign = denominator.isNegative
         self.numerator = Self.trapping {
@@ -90,7 +85,6 @@ extension Rational {
     public func subtracting(_ other: Self) -> Self { adding(-other) }
 
     public func multiplied(by other: Self) -> Self {
-        if numerator.isZero || other.numerator.isZero { return .zero }
         let a = Integer.gcd(numerator, other.denominator)
         let b = Integer.gcd(other.numerator, denominator)
         let n = Self.trapping {
@@ -120,7 +114,6 @@ extension Rational {
 
     public func root<T: Swift::BinaryInteger>(_ degree: T) -> Self? {
         guard
-            let degree = Int(exactly: degree),
             let n = numerator.root(degree),
             let d = denominator.root(degree)
         else { return nil }
@@ -138,20 +131,47 @@ extension Rational {
 extension Rational {
 
     public func approximation<Scalar: BinaryFloatingPoint>(as type: Scalar.Type) -> Scalar {
-        let value = approximation(scaled: type)
+        let value = quotient(for: type, least: Int(Scalar.leastNormalMagnitude.exponent))
         return Scalar(
             sign: numerator.isNegative ? .minus : .plus,
-            exponent: Scalar.Exponent(clamping: value.exponent),
-            significand: value.significand.magnitude
+            exponent: Scalar.Exponent(clamping: value.unit),
+            significand: Scalar(value.units)
         )
     }
 
     public func approximation<Scalar: BinaryFloatingPoint>(
         scaled type: Scalar.Type
     ) -> (significand: Scalar, exponent: Int) {
-        let n = numerator.approximation(scaled: type)
-        let d = denominator.approximation(scaled: type)
-        return (n.significand / d.significand, n.exponent - d.exponent)
+        guard !numerator.isZero else { return (0, 0) }
+        let value = quotient(for: type, least: Int.min)
+        let significand = Scalar(
+            sign: numerator.isNegative ? .minus : .plus,
+            exponent: Scalar.Exponent(-Int(Scalar.significandBitCount)),
+            significand: Scalar(value.units)
+        )
+        return (significand, value.unit + Int(Scalar.significandBitCount))
+    }
+
+    private func quotient<Scalar: BinaryFloatingPoint>(
+        for type: Scalar.Type,
+        least: Int
+    ) -> (units: UInt128, unit: Int) {
+        guard !numerator.isZero else { return (0, 0) }
+        let magnitude = numerator.absolute
+        var exponent = magnitude.bitWidth - denominator.bitWidth
+        let below =
+            exponent >= 0
+            ? magnitude < denominator * Self.power(two: exponent)
+            : magnitude * Self.power(two: -exponent) < denominator
+        if below { exponent -= 1 }
+        let unit = max(exponent, least) - Int(Scalar.significandBitCount)
+        let dividend = unit < 0 ? magnitude * Self.power(two: -unit) : magnitude
+        let divisor = unit > 0 ? denominator * Self.power(two: unit) : denominator
+        let division = Self.trapping { try dividend.quotientAndRemainder(dividingBy: divisor) }
+        guard var units = division.quotient.exactly(UInt128.self) else { preconditionFailure() }
+        let twice = division.remainder + division.remainder
+        if twice > divisor || twice == divisor && units & 1 == 1 { units += 1 }
+        return (units, unit)
     }
 }
 
@@ -255,11 +275,11 @@ extension Rational {
         guard denominator > bound else { return self }
         var (p0, q0, p1, q1): (Integer, Integer, Integer, Integer) = (0, 1, 1, 0)
         var (n, d) = (numerator, denominator)
-        while let a = Optional(Self(reducing: n, denominator: d).floor), q0 + a * q1 <= bound {
+        while let a = Optional(Self(reduced: n, denominator: d).floor), q0 + a * q1 <= bound {
             (p0, q0, p1, q1) = (p1, q1, p0 + a * p1, q0 + a * q1)
             (n, d) = (d, n - a * d)
         }
-        let k = Self(reducing: bound - q0, denominator: q1).floor
+        let k = Self(reduced: bound - q0, denominator: q1).floor
         let candidates = [Self(reducing: p0 + k * p1, denominator: q0 + k * q1), Self(reducing: p1, denominator: q1)]
         let distances = candidates.map { ($0 - self).absolute }
         if distances[0] != distances[1] { return distances[0] < distances[1] ? candidates[0] : candidates[1] }
