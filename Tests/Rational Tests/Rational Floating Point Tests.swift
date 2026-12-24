@@ -163,6 +163,23 @@ extension `Rational Floating Point Tests` {
             #expect(Rational(powerOfTwo(16)).approximation(as: Float16.self) == .infinity)
         }
 
+        @Test func `A ratio that is not in lowest terms rounds as the reduced one`() throws {
+            let tops: [Integer] = [0, 1, -7, 22, 1_000_003]
+            let bottoms: [Integer] = [3, 7, Integer(1) << 70]
+            let shares: [Integer] = [1, 6, Integer(1) << 90]
+            for top in tops {
+                for bottom in bottoms {
+                    for share in shares {
+                        let value = try Rational(numerator: top, denominator: bottom)
+                        let rounded = Rational.approximation(of: top * share, over: bottom * share, as: Double.self)
+                        #expect(rounded == value.approximation(as: Double.self))
+                        let scaled = Rational.approximation(of: top * share, over: bottom * share, scaled: Double.self)
+                        #expect(scaled == value.approximation(scaled: Double.self))
+                    }
+                }
+            }
+        }
+
         @Test func `The scaled form has no least exponent`() throws {
             let tiny = try Rational(numerator: -3, denominator: powerOfTwo(5000))
             let scaled = tiny.approximation(scaled: Double.self)

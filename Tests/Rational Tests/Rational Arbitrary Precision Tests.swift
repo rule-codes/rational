@@ -1,3 +1,4 @@
+import Integer
 import Rational
 import Testing
 
@@ -28,6 +29,24 @@ extension `Rational Arbitrary Precision Tests` {
                     #expect(try lhs.divided(by: rhs) * rhs == lhs)
                     #expect((lhs < rhs) == (a < b))
                     #expect(try (lhs + rhs).divided(by: rhs) == lhs.divided(by: rhs) + 1)
+                }
+            }
+        }
+
+        @Test func `sums and products of fractions that share factors are in lowest terms`() throws {
+            let big = try Rational(2).raised(to: 200)
+            let values = try [0, 1, -1, 6, -10, 15, 77].flatMap { top in
+                try [1, 2, 6, 35, 330].flatMap { bottom in
+                    let small = try Rational(top).divided(by: Rational(bottom))
+                    return [small, try small.divided(by: big + 2), small * big]
+                }
+            }
+            for lhs in values {
+                for rhs in values {
+                    for value in [lhs + rhs, lhs - rhs, lhs * rhs] {
+                        #expect(Integer.gcd(value.numerator, value.denominator) == .one)
+                        #expect(value.denominator > .zero)
+                    }
                 }
             }
         }

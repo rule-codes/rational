@@ -77,9 +77,11 @@ extension Rational {
 
     public func adding(_ other: Self) -> Self {
         let common = Integer.gcd(denominator, other.denominator)
-        let left = Self.trapping { try denominator.quotientAndRemainder(dividingBy: common).quotient }
-        let right = Self.trapping { try other.denominator.quotientAndRemainder(dividingBy: common).quotient }
-        return Self(reducing: numerator * right + other.numerator * left, denominator: left * other.denominator)
+        let left = Self.exact(denominator, common)
+        let right = Self.exact(other.denominator, common)
+        let sum = numerator * right + other.numerator * left
+        let rest = Integer.gcd(sum, common)
+        return Self(reduced: Self.exact(sum, rest), denominator: left * Self.exact(other.denominator, rest))
     }
 
     public func subtracting(_ other: Self) -> Self { adding(-other) }
@@ -87,15 +89,15 @@ extension Rational {
     public func multiplied(by other: Self) -> Self {
         let a = Integer.gcd(numerator, other.denominator)
         let b = Integer.gcd(other.numerator, denominator)
-        let n = Self.trapping {
-            try numerator.quotientAndRemainder(dividingBy: a).quotient
-                * other.numerator.quotientAndRemainder(dividingBy: b).quotient
-        }
-        let d = Self.trapping {
-            try denominator.quotientAndRemainder(dividingBy: b).quotient
-                * other.denominator.quotientAndRemainder(dividingBy: a).quotient
-        }
-        return Self(reducing: n, denominator: d)
+        return Self(
+            reduced: Self.exact(numerator, a) * Self.exact(other.numerator, b),
+            denominator: Self.exact(denominator, b) * Self.exact(other.denominator, a)
+        )
+    }
+
+    private static func exact(_ value: Integer, _ divisor: Integer) -> Integer {
+        guard divisor != .one else { return value }
+        return trapping { try value.quotientAndRemainder(dividingBy: divisor).quotient }
     }
 
     public func divided(by other: Self) throws(Error) -> Self { multiplied(by: try other.inverted()) }
@@ -150,6 +152,24 @@ extension Rational {
             significand: Scalar(value.units)
         )
         return (significand, value.unit + Int(Scalar.significandBitCount))
+    }
+
+    public static func approximation<Scalar: BinaryFloatingPoint>(
+        of numerator: Integer,
+        over denominator: Integer,
+        as type: Scalar.Type
+    ) -> Scalar {
+        precondition(denominator > .zero)
+        return Self(reduced: numerator, denominator: denominator).approximation(as: type)
+    }
+
+    public static func approximation<Scalar: BinaryFloatingPoint>(
+        of numerator: Integer,
+        over denominator: Integer,
+        scaled type: Scalar.Type
+    ) -> (significand: Scalar, exponent: Int) {
+        precondition(denominator > .zero)
+        return Self(reduced: numerator, denominator: denominator).approximation(scaled: type)
     }
 
     private func quotient<Scalar: BinaryFloatingPoint>(
