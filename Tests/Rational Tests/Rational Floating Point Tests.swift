@@ -15,6 +15,39 @@ extension `Rational Floating Point Tests` {
             #expect((-fraction).approximation(as: Double.self) == -0.5)
         }
 
+        @Test(arguments: [1, 60, 64, 65, 190, 700] as [Int])
+        func `no neighbour of the result is nearer to a ratio of any width`(width: Int) throws {
+            var state: UInt64 = 0x9E37_79B9_7F4A_7C15 &+ UInt64(width)
+            func number() -> Integer {
+                var value = Integer.one
+                for _ in 1..<width {
+                    state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                    value = (value << 1) + Integer(state >> 63)
+                }
+                return value
+            }
+            for _ in 0..<100 {
+                let ratio = try Rational(numerator: number(), denominator: number())
+                let result = ratio.approximation(as: Double.self)
+                let distance = try (ratio - Rational(exactly: result)).absolute
+                #expect(distance <= (try ratio - Rational(exactly: result.nextUp)).absolute)
+                #expect(distance <= (try ratio - Rational(exactly: result.nextDown)).absolute)
+            }
+        }
+
+        @Test(arguments: [3, 64, 200] as [Int])
+        func `a ratio on or beside a halfway point rounds as the exact value does`(width: Int) throws {
+            let divisor = (Integer(1) << width) + 1
+            let halfway = (Integer(1) << 53) + 1
+            func rounded(_ numerator: Integer) -> Double {
+                Rational.approximation(of: numerator, over: divisor, as: Double.self)
+            }
+            #expect(rounded(halfway * divisor) == 0x1p53)
+            #expect(rounded(halfway * divisor + 1) == 0x1p53 + 2)
+            #expect(rounded(halfway * divisor - 1) == 0x1p53)
+            #expect(rounded((halfway + 2) * divisor) == 0x1p53 + 4)
+        }
+
         @Test func `Binary fractions preserve destination subnormal values`() throws {
             let denominator = powerOfTwo(24)
             let fraction = try Rational(numerator: 1, denominator: denominator)

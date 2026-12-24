@@ -22,7 +22,7 @@ extension Rational {
         self.denominator = .one
     }
 
-    internal init(reduced numerator: Integer, denominator: Integer) {
+    @usableFromInline internal init(reduced numerator: Integer, denominator: Integer) {
         self.numerator = numerator
         self.denominator = denominator
     }
@@ -39,7 +39,7 @@ extension Rational {
         }
     }
 
-    internal static func trapping<T, Failure: Swift::Error>(_ body: () throws(Failure) -> T) -> T {
+    @usableFromInline internal static func trapping<T, Failure: Swift::Error>(_ body: () throws(Failure) -> T) -> T {
         do {
             return try body()
         } catch {
@@ -132,7 +132,7 @@ extension Rational {
 
 extension Rational {
 
-    public func approximation<Scalar: BinaryFloatingPoint>(as type: Scalar.Type) -> Scalar {
+    @inlinable public func approximation<Scalar: BinaryFloatingPoint>(as type: Scalar.Type) -> Scalar {
         let value = quotient(for: type, least: Int(Scalar.leastNormalMagnitude.exponent))
         return Scalar(
             sign: numerator.isNegative ? .minus : .plus,
@@ -141,7 +141,7 @@ extension Rational {
         )
     }
 
-    public func approximation<Scalar: BinaryFloatingPoint>(
+    @inlinable public func approximation<Scalar: BinaryFloatingPoint>(
         scaled type: Scalar.Type
     ) -> (significand: Scalar, exponent: Int) {
         guard !numerator.isZero else { return (0, 0) }
@@ -154,7 +154,7 @@ extension Rational {
         return (significand, value.unit + Int(Scalar.significandBitCount))
     }
 
-    public static func approximation<Scalar: BinaryFloatingPoint>(
+    @inlinable public static func approximation<Scalar: BinaryFloatingPoint>(
         of numerator: Integer,
         over denominator: Integer,
         as type: Scalar.Type
@@ -163,7 +163,7 @@ extension Rational {
         return Self(reduced: numerator, denominator: denominator).approximation(as: type)
     }
 
-    public static func approximation<Scalar: BinaryFloatingPoint>(
+    @inlinable public static func approximation<Scalar: BinaryFloatingPoint>(
         of numerator: Integer,
         over denominator: Integer,
         scaled type: Scalar.Type
@@ -172,11 +172,12 @@ extension Rational {
         return Self(reduced: numerator, denominator: denominator).approximation(scaled: type)
     }
 
-    private func quotient<Scalar: BinaryFloatingPoint>(
+    @inlinable internal func quotient<Scalar: BinaryFloatingPoint>(
         for type: Scalar.Type,
         least: Int
     ) -> (units: UInt128, unit: Int) {
         guard !numerator.isZero else { return (0, 0) }
+        if let value = leadingQuotient(for: type, least: least) { return value }
         let magnitude = numerator.absolute
         var exponent = magnitude.length - denominator.length
         let below =
@@ -192,6 +193,28 @@ extension Rational {
         let twice = division.remainder + division.remainder
         if twice > divisor || twice == divisor && units & 1 == 1 { units += 1 }
         return (units, unit)
+    }
+
+    @inlinable internal func leadingQuotient<Scalar: BinaryFloatingPoint>(
+        for type: Scalar.Type,
+        least: Int
+    ) -> (units: UInt128, unit: Int)? {
+        let (above, below) = (numerator.magnitude, denominator.magnitude)
+        let estimate = (UInt128(above.leadingWord) << 63) / UInt128(below.leadingWord)
+        let (low, high) = (estimate - 2, estimate + 3)
+        let width = UInt128.bitWidth - low.leadingZeroBitCount
+        guard width == UInt128.bitWidth - high.leadingZeroBitCount else { return nil }
+        let exponent = above.length - below.length - 63 + width - 1
+        let dropped = width - 1 - Int(Scalar.significandBitCount)
+        guard exponent >= least, dropped > 0 else { return nil }
+        func rounded(_ value: UInt128) -> UInt128 {
+            let (kept, half) = (value >> dropped, UInt128(1) << (dropped - 1))
+            let rest = value & (half &+ half &- 1)
+            return rest > half || rest == half && kept & 1 == 1 ? kept + 1 : kept
+        }
+        let units = rounded(low)
+        guard units == rounded(high) else { return nil }
+        return (units, exponent - Int(Scalar.significandBitCount))
     }
 }
 
@@ -276,7 +299,7 @@ extension Rational {
             : Self(reduced: signed, denominator: Self.power(two: -exponent))
     }
 
-    internal static func power(two exponent: Int) -> Integer {
+    @usableFromInline internal static func power(two exponent: Int) -> Integer {
         if exponent < UInt64.bitWidth { return Integer(UInt64(1) << UInt64(exponent)) }
         let half = power(two: exponent / 2)
         let square = half * half
