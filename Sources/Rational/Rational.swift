@@ -137,7 +137,7 @@ extension Rational {
         return Scalar(
             sign: numerator.isNegative ? .minus : .plus,
             exponent: Scalar.Exponent(clamping: value.unit),
-            significand: Scalar(value.units)
+            significand: Self.rounded(value.units)
         )
     }
 
@@ -149,7 +149,7 @@ extension Rational {
         let significand = Scalar(
             sign: numerator.isNegative ? .minus : .plus,
             exponent: Scalar.Exponent(-Int(Scalar.significandBitCount)),
-            significand: Scalar(value.units)
+            significand: Self.rounded(value.units)
         )
         return (significand, value.unit + Int(Scalar.significandBitCount))
     }
@@ -170,6 +170,11 @@ extension Rational {
     ) -> (significand: Scalar, exponent: Int) {
         precondition(denominator > .zero)
         return Self(reduced: numerator, denominator: denominator).approximation(scaled: type)
+    }
+
+    @inlinable internal static func rounded<Scalar: BinaryFloatingPoint>(_ units: UInt128) -> Scalar {
+        guard let small = Int(exactly: units) else { return Scalar(units) }
+        return Scalar(small)
     }
 
     @inlinable internal func quotient<Scalar: BinaryFloatingPoint>(

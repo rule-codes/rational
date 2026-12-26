@@ -48,6 +48,18 @@ extension `Rational Floating Point Tests` {
             #expect(rounded((halfway + 2) * divisor) == 0x1p53 + 4)
         }
 
+        @Test
+        func `a ratio rounds to the nearest value of every precision, also one wider than a signed word`() throws {
+            let widest = Integer(UInt64.max)
+            #expect(Rational.approximation(of: widest, over: .one, as: Double.self) == 0x1p64)
+            #expect(Rational.approximation(of: (Integer(1) << 24) + .one, over: .one, as: Float.self) == 0x1p24)
+            #expect(Rational.approximation(of: -widest, over: Integer(2), as: Double.self) == -0x1p63)
+            #if arch(x86_64) && !os(Windows)
+                #expect(Rational.approximation(of: widest, over: .one, as: Float80.self) == Float80(UInt64.max))
+                #expect(Rational.approximation(of: widest * Integer(3), over: Integer(3), as: Float80.self) == Float80(UInt64.max))
+            #endif
+        }
+
         @Test func `Binary fractions preserve destination subnormal values`() throws {
             let denominator = powerOfTwo(24)
             let fraction = try Rational(numerator: 1, denominator: denominator)
