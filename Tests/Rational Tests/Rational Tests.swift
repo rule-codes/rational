@@ -221,5 +221,13 @@ extension `Rational Tests` {
             #expect(Rational(seconds: longest).description == "9223372036854775807999999999999999999/1000000000000000000")
             #expect(Rational(seconds: tiny) == (try Rational(numerator: 1, denominator: 1_000_000_000_000_000_000 as Int64)))
         }
+
+        @Test
+        func `Durations whose whole seconds do not fit an Int64 come out exact`() {
+            let largest = Rational(seconds: Duration(attoseconds: .max))
+            let smallest = Rational(seconds: Duration(attoseconds: .min))
+            #expect(largest.description == "170141183460469231731687303715884105727/1000000000000000000")
+            #expect(smallest.description == "-649037107316853453566312041152512/3814697265625")
+        }
     }
 }

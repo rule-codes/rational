@@ -400,9 +400,8 @@ extension Rational {
 
 extension Rational {
     public init(seconds duration: Swift::Duration) {
-        let (seconds, attoseconds) = duration.components
         let second = Integer(1_000_000_000_000_000_000 as Int64)
-        self = Self(Integer(seconds) * second + Integer(attoseconds)) * Self(reduced: .one, denominator: second)
+        self = Self(Integer(duration.attoseconds)) * Self(reduced: .one, denominator: second)
     }
 }
 
