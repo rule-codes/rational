@@ -10,6 +10,9 @@
         static let whole: Rational = Rational(3)
         static let eight: Swift.Int = 8
         static let real: Swift.Double = 1.5
+        static let duration: Swift.Duration = .milliseconds(1500)
+        static let wide: Rational = Rational("355/113") ?? .zero
+        static let bound: Integer = 7
 
         @Test
         func `Rational.+(_:_:) adds over a common denominator`() {
@@ -215,6 +218,20 @@
             // CEILING: The odd significand and the power of two each keep their words on the heap.
             Self.record("Rational.init(exactly:)", expected: 2) {
                 do throws(Rational.Error) { Benchmark.consume(try Rational(exactly: Self.real)) } catch {}
+            }
+        }
+
+        @Test
+        func `Rational.init(seconds:) reads whole seconds and their parts`() {
+            Self.record("Rational.init(seconds:)", expected: 0) {
+                Benchmark.consume(Rational(seconds: Self.duration))
+            }
+        }
+
+        @Test
+        func `Rational.rounded(denominator:) finds the nearest fraction up to a denominator`() {
+            Self.record("Rational.rounded(denominator: PartialRangeThrough<Integer>)", expected: 0) {
+                do throws(Rational.Error) { Benchmark.consume(try Self.wide.rounded(denominator: ...Self.bound)) } catch {}
             }
         }
 
