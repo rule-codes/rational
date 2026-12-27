@@ -1,0 +1,37 @@
+[
+  {
+    "place": "Sources/Rational/Rational.swift divide precondition",
+    "digest": "3368192745508a77-000f44f2ac821f0b",
+    "claim": "safe",
+    "reason": "The error is thrown only for a divisor of zero, and no caller hands one over. `exact` returns before the call unless `divisor > .one`; `quotient(dividing:)` throws for a numerator of zero first; `floor`, `ceiling` and `quotient(for:least:)` divide by the denominator of a Rational, shifted up at most. A denominator is never zero: `init(reducing:denominator:)` throws for zero, and every call of `init(reduced:denominator:)` hands over one, two, a power of two, a denominator or a product of denominators with a common divisor taken out, the root of a denominator, the size of a numerator tested against zero, or, in `approximation(of:over:as:)`, a value tested against zero. In `rounded(denominator:)` the divisor `q1` is one after the first step and only grows, and the remainder `d` is zero only once `q1` is the denominator itself, which its guard puts above the bound where the loop has stopped.",
+    "writer": 9890
+  },
+  {
+    "place": "Sources/Rational/Rational.swift magnitude precondition",
+    "digest": "a2097bf383e90540-e329c9632f613fcd",
+    "claim": "safe",
+    "reason": "The error is thrown only for a value that is not finite or is below zero. `isFinite` of Rational returns true for every value, and `absolute` negates a value with a negative numerator, so what is handed over is zero or above under `<` of Rational.",
+    "writer": 9890
+  },
+  {
+    "place": "Sources/Rational/Rational.swift init precondition",
+    "digest": "4eff90ce630eef33-1ebd770afbc47065",
+    "claim": "precondition",
+    "reason": "The signature is fixed by ExpressibleByFloatLiteral, which can neither throw nor return nothing. A finite Double writes itself as decimal digits with an exponent, which `init(scientific:)` reads; infinity and no number have no exact fraction and stop here, as an exit test shows.",
+    "writer": 9890
+  },
+  {
+    "place": "Sources/Rational/Rational.swift Rational.exact comparison",
+    "digest": "ce45a5177f3b3577",
+    "claim": "unnoticeable",
+    "reason": "With >= a divisor of one goes through the division, whose quotient by one is the value itself: the result is the same for every input, and only the speed differs.",
+    "writer": 9890
+  },
+  {
+    "place": "Sources/Rational/Rational.swift Rational.leadingQuotient result",
+    "digest": "83f650a70919ec38",
+    "claim": "unnoticeable",
+    "reason": "Nothing in place of the answer makes `quotient(for:least:)` divide the whole integers, which gives the same units and the same unit: the estimate only answers where both its bounds round alike. Only the speed differs.",
+    "writer": 9890
+  }
+]

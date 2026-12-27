@@ -106,6 +106,41 @@ extension `Rational Tests`.`Rationals preserve canonical fractions through exact
     }
 
     @Test
+    func `a quotient refuses a ratio that is no positive whole number and a result that does not fit`() throws {
+        #expect(throws: Rational.Error.zero) { try Rational.zero.quotient(dividing: 5) }
+        #expect(throws: Rational.Error.unrepresentable) { try Rational(-3).quotient(dividing: 5) }
+        #expect(throws: Rational.Error.inexact) { try Rational.half.quotient(dividing: 5) }
+        #expect(throws: Rational.Error.overflow) { try Rational(300).quotient(dividing: Int8(-1)) }
+        #expect(try Rational(300).quotient(dividing: Int8.max) == (0, 127))
+        #expect(try Rational.one.quotient(dividing: Int8.min) == (-128, 0))
+    }
+
+    @Test
+    func `a value above zero has positive polarity`() {
+        #expect(Rational(3).polarity == .positive)
+    }
+
+    @Test
+    func `text with a second sign or a missing part is no number`() {
+        for text in ["-+5.3", "--5.3", "+-5.3", ".5", "5.", ".", "-.5", "5.-3", "1.5/2", "1/2.5", "1.2.3"] {
+            #expect(Rational(text) == nil)
+        }
+        #expect(Rational("+5.25") == Rational("21/4"))
+        #expect(Rational("-0.75") == Rational("-3/4"))
+    }
+
+    @Test
+    func `a power has the exponent's number of factors`() throws {
+        let base = try Rational(numerator: -2, denominator: 3)
+        var product = Rational.one
+        for exponent in 0...20 {
+            #expect(try base.raised(to: exponent) == product)
+            #expect(try base.raised(to: -exponent) == product.inverted())
+            product *= base
+        }
+    }
+
+    @Test
     func `magnitude validates rational polarity and exposes absolute value`() throws {
         let value = try Rational(numerator: 1, denominator: 3, polarity: .negative)
         #expect(value.magnitude.value == -value)
@@ -182,6 +217,8 @@ extension `Rational Tests` {
             #expect(Rational(seconds: .seconds(-2) + .milliseconds(250)) == (try Rational(numerator: -7, denominator: 4)))
             #expect(Rational(seconds: .zero) == .zero)
             let tiny = Duration(secondsComponent: 0, attosecondsComponent: 1)
+            let longest = Duration(secondsComponent: .max, attosecondsComponent: 999_999_999_999_999_999)
+            #expect(Rational(seconds: longest).description == "9223372036854775807999999999999999999/1000000000000000000")
             #expect(Rational(seconds: tiny) == (try Rational(numerator: 1, denominator: 1_000_000_000_000_000_000 as Int64)))
         }
     }

@@ -13,8 +13,7 @@ public struct Rational: Hashable, Sendable {
 extension Rational {
 
     public init(numerator: Integer, denominator: Integer = 1, polarity: Polarity = .positive) throws(Error) {
-        guard !denominator.isZero else { throw .denominator }
-        self.init(reducing: polarity == .negative ? -numerator : numerator, denominator: denominator)
+        try self.init(reducing: polarity == .negative ? -numerator : numerator, denominator: denominator)
     }
 
     public init(_ value: Integer) {
@@ -27,21 +26,21 @@ extension Rational {
         self.denominator = denominator
     }
 
-    internal init(reducing numerator: Integer, denominator: Integer) {
-        precondition(!denominator.isZero)
+    internal init(reducing numerator: Integer, denominator: Integer) throws(Error) {
+        guard !denominator.isZero else { throw .denominator }
         let common = Integer.gcd(numerator, denominator)
-        let sign = denominator.isNegative
-        self.numerator = Self.trapping {
-            try (sign ? -numerator : numerator).quotientAndRemainder(dividingBy: common).quotient
-        }
-        self.denominator = Self.trapping {
-            try denominator.absolute.quotientAndRemainder(dividingBy: common).quotient
-        }
+        self.init(
+            reduced: Self.exact(denominator.isNegative ? -numerator : numerator, common),
+            denominator: Self.exact(denominator.absolute, common)
+        )
     }
 
-    @usableFromInline internal static func trapping<T, Failure: Swift::Error>(_ body: () throws(Failure) -> T) -> T {
-        do {
-            return try body()
+    @usableFromInline internal static func divide(
+        _ value: Integer,
+        by divisor: Integer
+    ) -> (quotient: Integer, remainder: Integer) {
+        do throws(Integer.Error) {
+            return try value.quotientAndRemainder(dividingBy: divisor)
         } catch {
             preconditionFailure()
         }
@@ -66,7 +65,13 @@ extension Rational: Magnitude.Scalar {
 }
 extension Rational: Magnitude.Representable {
     public typealias Magnitude = Magnitude::Magnitude<Rational>
-    public var magnitude: Magnitude { Self.trapping { try Magnitude(validating: absolute) } }
+    public var magnitude: Magnitude {
+        do throws(Magnitude.Error) {
+            return try Magnitude(validating: absolute)
+        } catch {
+            preconditionFailure()
+        }
+    }
 }
 
 extension Rational {
@@ -96,8 +101,8 @@ extension Rational {
     }
 
     private static func exact(_ value: Integer, _ divisor: Integer) -> Integer {
-        guard divisor != .one else { return value }
-        return trapping { try value.quotientAndRemainder(dividingBy: divisor).quotient }
+        guard divisor > .one else { return value }
+        return divide(value, by: divisor).quotient
     }
 
     public func divided(by other: Self) throws(Error) -> Self { multiplied(by: try other.inverted()) }
@@ -108,7 +113,7 @@ extension Rational {
         var result = Self.one
         while !count.isZero {
             if count.isOdd { result *= factor }
-            count = Self.trapping { () throws(Integer.Error) in try count.quotientAndRemainder(dividingBy: 2).quotient }
+            count >>= 1
             if !count.isZero { factor *= factor }
         }
         return result
@@ -133,11 +138,11 @@ extension Rational {
 extension Rational {
 
     @inlinable public func approximation<Scalar: BinaryFloatingPoint>(as type: Scalar.Type) -> Scalar {
-        let value = quotient(for: type, least: Int(Scalar.leastNormalMagnitude.exponent))
+        let value = quotient(for: type, least: Int(clamping: Scalar.leastNormalMagnitude.exponent))
         return Scalar(
             sign: numerator.isNegative ? .minus : .plus,
             exponent: Scalar.Exponent(clamping: value.unit),
-            significand: Self.rounded(value.units)
+            significand: value.units
         )
     }
 
@@ -146,12 +151,8 @@ extension Rational {
     ) -> (significand: Scalar, exponent: Int) {
         guard !numerator.isZero else { return (0, 0) }
         let value = quotient(for: type, least: Int.min)
-        let significand = Scalar(
-            sign: numerator.isNegative ? .minus : .plus,
-            exponent: Scalar.Exponent(-Int(Scalar.significandBitCount)),
-            significand: Self.rounded(value.units)
-        )
-        return (significand, value.unit + Int(Scalar.significandBitCount))
+        let significand = value.units * Scalar.ulpOfOne
+        return (numerator.isNegative ? -significand : significand, value.unit &+ Scalar.significandBitCount)
     }
 
     @inlinable public static func approximation<Scalar: BinaryFloatingPoint>(
@@ -159,8 +160,11 @@ extension Rational {
         over denominator: Integer,
         as type: Scalar.Type
     ) -> Scalar {
-        precondition(denominator > .zero)
-        return Self(reduced: numerator, denominator: denominator).approximation(as: type)
+        guard !denominator.isZero else { return pole(numerator) }
+        guard denominator.isNegative else {
+            return Self(reduced: numerator, denominator: denominator).approximation(as: type)
+        }
+        return Self(reduced: -numerator, denominator: -denominator).approximation(as: type)
     }
 
     @inlinable public static func approximation<Scalar: BinaryFloatingPoint>(
@@ -168,58 +172,54 @@ extension Rational {
         over denominator: Integer,
         scaled type: Scalar.Type
     ) -> (significand: Scalar, exponent: Int) {
-        precondition(denominator > .zero)
-        return Self(reduced: numerator, denominator: denominator).approximation(scaled: type)
+        guard !denominator.isZero else { return (pole(numerator), 0) }
+        guard denominator.isNegative else {
+            return Self(reduced: numerator, denominator: denominator).approximation(scaled: type)
+        }
+        return Self(reduced: -numerator, denominator: -denominator).approximation(scaled: type)
     }
 
-    @inlinable internal static func rounded<Scalar: BinaryFloatingPoint>(_ units: UInt128) -> Scalar {
-        guard let small = Int(exactly: units) else { return Scalar(units) }
-        return Scalar(small)
+    @inlinable internal static func pole<Scalar: BinaryFloatingPoint>(_ numerator: Integer) -> Scalar {
+        numerator.isZero ? .nan : numerator.isNegative ? -.infinity : .infinity
     }
 
     @inlinable internal func quotient<Scalar: BinaryFloatingPoint>(
         for type: Scalar.Type,
         least: Int
-    ) -> (units: UInt128, unit: Int) {
+    ) -> (units: Scalar, unit: Int) {
         guard !numerator.isZero else { return (0, 0) }
-        if let value = leadingQuotient(for: type, least: least) { return value }
+        if let value = leadingQuotient(for: type, least: least) { return (Scalar(value.units), value.unit) }
         let magnitude = numerator.absolute
-        var exponent = magnitude.length - denominator.length
+        var exponent = magnitude.length &- denominator.length
         let below =
             exponent >= 0
-            ? magnitude < denominator * Self.power(two: exponent)
-            : magnitude * Self.power(two: -exponent) < denominator
-        if below { exponent -= 1 }
-        let unit = max(exponent, least) - Int(Scalar.significandBitCount)
-        let dividend = unit < 0 ? magnitude * Self.power(two: -unit) : magnitude
-        let divisor = unit > 0 ? denominator * Self.power(two: unit) : denominator
-        let division = Self.trapping { try dividend.quotientAndRemainder(dividingBy: divisor) }
-        guard var units = division.quotient.exactly(UInt128.self) else { preconditionFailure() }
+            ? magnitude < denominator << exponent
+            : magnitude << exponent.magnitude < denominator
+        if below { exponent &-= 1 }
+        let unit = max(exponent, least) &- Scalar.significandBitCount
+        let dividend = unit < 0 ? magnitude << unit.magnitude : magnitude
+        let divisor = unit > 0 ? denominator << unit : denominator
+        let division = Self.divide(dividend, by: divisor)
         let twice = division.remainder + division.remainder
-        if twice > divisor || twice == divisor && units & 1 == 1 { units += 1 }
-        return (units, unit)
+        let isUp = twice > divisor || twice == divisor && division.quotient.isOdd
+        return ((isUp ? division.quotient + .one : division.quotient).approximation(as: type), unit)
     }
 
     @inlinable internal func leadingQuotient<Scalar: BinaryFloatingPoint>(
         for type: Scalar.Type,
         least: Int
-    ) -> (units: UInt128, unit: Int)? {
+    ) -> (units: Int, unit: Int)? {
         let (above, below) = (numerator.magnitude, denominator.magnitude)
-        let estimate = (UInt128(above.leadingWord) << 63) / UInt128(below.leadingWord)
-        let (low, high) = (estimate - 2, estimate + 3)
-        let width = UInt128.bitWidth - low.leadingZeroBitCount
-        guard width == UInt128.bitWidth - high.leadingZeroBitCount else { return nil }
-        let exponent = above.length - below.length - 63 + width - 1
-        let dropped = width - 1 - Int(Scalar.significandBitCount)
-        guard exponent >= least, dropped > 0 else { return nil }
-        func rounded(_ value: UInt128) -> UInt128 {
-            let (kept, half) = (value >> dropped, UInt128(1) << (dropped - 1))
-            let rest = value & (half &+ half &- 1)
-            return rest > half || rest == half && kept & 1 == 1 ? kept + 1 : kept
-        }
-        let units = rounded(low)
-        guard units == rounded(high) else { return nil }
-        return (units, exponent - Int(Scalar.significandBitCount))
+        let dividend = UInt128(above.leadingWord) << 63
+        let estimate = dividend.dividedReportingOverflow(by: UInt128(below.leadingWord)).partialValue
+        let (low, high) = (estimate &- 2, estimate &+ 3)
+        let width = UInt128.bitWidth &- low.leadingZeroBitCount
+        let exponent = above.length &- below.length &+ width &- 64
+        let unit = max(exponent, least) &- Scalar.significandBitCount
+        let dropped = max(unit &- exponent &+ width &- 1, 1)
+        func rounded(_ value: UInt128) -> UInt128 { ((value >> (dropped &- 1)) &+ 1) >> 1 }
+        guard rounded(low) == rounded(high), let units = Int(exactly: rounded(low)) else { return nil }
+        return (units, unit)
     }
 }
 
@@ -260,7 +260,7 @@ extension Rational {
         guard !numerator.isZero else { throw .zero }
         guard !numerator.isNegative else { throw .unrepresentable }
         guard isIntegral else { throw .inexact }
-        var result = Self.trapping { () throws(Integer.Error) in try Integer(value).quotientAndRemainder(dividingBy: numerator) }
+        var result = Self.divide(Integer(value), by: numerator)
         if result.remainder.isNegative {
             result.quotient -= .one
             result.remainder += numerator
@@ -272,49 +272,38 @@ extension Rational {
 
 extension Rational {
     public var floor: Integer {
-        let division = Self.trapping { try numerator.quotientAndRemainder(dividingBy: denominator) }
+        let division = Self.divide(numerator, by: denominator)
         return division.remainder.isNegative ? division.quotient - .one : division.quotient
     }
 
     public var ceiling: Integer {
-        let division = Self.trapping { try numerator.quotientAndRemainder(dividingBy: denominator) }
+        let division = Self.divide(numerator, by: denominator)
         return division.remainder.isZero || numerator.isNegative ? division.quotient : division.quotient + .one
     }
 }
 
 extension Rational {
     public init<Scalar: Swift::BinaryFloatingPoint>(exactly value: Scalar) throws(Error) {
-        guard value.isFinite else { throw .unrepresentable }
-        let bias = (1 << (Scalar.exponentBitCount - 1)) - 1
-        let encoded = Int(value.exponentBitPattern)
-        var significand = value.significandBitPattern
-        if encoded != 0 { significand |= 1 << Scalar.significandBitCount }
-        guard significand != 0 else {
+        guard value.isFinite, let exponent = Int32(exactly: value.exponent) else {
+            guard value.isZero else { throw .unrepresentable }
             self = .zero
             return
         }
-        let shift = significand.trailingZeroBitCount
-        significand >>= shift
-        let exponent = max(encoded, 1) - bias - Scalar.significandBitCount + shift
-        let whole = Integer(significand)
+        var significand = value.significandBitPattern
+        if value.isNormal { significand |= 1 << Scalar.significandBitCount }
+        let whole = Integer(significand >> significand.trailingZeroBitCount)
         let signed = value.sign == .minus ? -whole : whole
+        let shift = Int(exponent) &- value.significandWidth
         self =
-            exponent >= 0
-            ? Self(reduced: signed * Self.power(two: exponent), denominator: .one)
-            : Self(reduced: signed, denominator: Self.power(two: -exponent))
-    }
-
-    @usableFromInline internal static func power(two exponent: Int) -> Integer {
-        if exponent < UInt64.bitWidth { return Integer(UInt64(1) << UInt64(exponent)) }
-        let half = power(two: exponent / 2)
-        let square = half * half
-        return exponent.isMultiple(of: 2) ? square : square * Integer(2)
+            shift >= 0
+            ? Self(reduced: signed << shift, denominator: .one)
+            : Self(reduced: signed, denominator: Integer.one << shift.magnitude)
     }
 
     public func rounded(denominator: Integer) throws(Error) -> Self {
         guard denominator > .zero else { throw .denominator }
         let steps = (self * Self(denominator)).absolute + .half
-        return Self(reducing: numerator.isNegative ? -steps.floor : steps.floor, denominator: denominator)
+        return try Self(reducing: numerator.isNegative ? -steps.floor : steps.floor, denominator: denominator)
     }
 
     public func rounded(denominator range: PartialRangeThrough<Integer>) throws(Error) -> Self {
@@ -328,10 +317,11 @@ extension Rational {
             (n, d) = (d, n - a * d)
         }
         let k = Self(reduced: bound - q0, denominator: q1).floor
-        let candidates = [Self(reducing: p0 + k * p1, denominator: q0 + k * q1), Self(reducing: p1, denominator: q1)]
-        let distances = candidates.map { ($0 - self).absolute }
-        if distances[0] != distances[1] { return distances[0] < distances[1] ? candidates[0] : candidates[1] }
-        return candidates[0].absolute > candidates[1].absolute ? candidates[0] : candidates[1]
+        let near = try Self(reducing: p0 + k * p1, denominator: q0 + k * q1)
+        let far = try Self(reducing: p1, denominator: q1)
+        let (left, right) = ((near - self).absolute, (far - self).absolute)
+        if left != right { return left < right ? near : far }
+        return near.absolute > far.absolute ? near : far
     }
 
     @_disfavoredOverload
@@ -375,24 +365,31 @@ extension Rational: Swift::LosslessStringConvertible {
             return
         }
         let slash = description.utf8.firstIndex(of: UInt8(ascii: "/"))
-        guard let n = Integer(String(description[..<(slash ?? description.endIndex)])) else { return nil }
-        let d = slash.map { Integer(String(description[description.utf8.index(after: $0)...])) } ?? .one
-        guard let d, !d.isZero else { return nil }
-        self.init(reducing: n, denominator: d)
+        guard
+            let numerator = Integer(String(description.prefix(upTo: slash ?? description.endIndex))),
+            let denominator = slash.map({ Integer(String(description[description.utf8.index(after: $0)...])) }) ?? .one
+        else { return nil }
+        do throws(Error) {
+            try self.init(reducing: numerator, denominator: denominator)
+        } catch {
+            return nil
+        }
     }
 
     private init?(decimal text: String) {
+        let point = UInt8(ascii: ".")
         var digits = Substring(text).utf8
         let negative = digits.first == UInt8(ascii: "-")
         if negative || digits.first == UInt8(ascii: "+") { digits = digits.dropFirst() }
-        let parts = digits.split(separator: UInt8(ascii: "."), omittingEmptySubsequences: false)
+        let whole = digits.prefix { $0 != point }
+        let part = digits.dropFirst(whole.count).dropFirst()
         guard
-            parts.count == 2,
-            parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) } }),
-            let whole = Integer(String(decoding: Array(parts[0]) + Array(parts[1]), as: UTF8.self)),
-            let scale = Integer("1" + String(repeating: "0", count: parts[1].count))
+            !whole.isEmpty, !part.isEmpty,
+            whole.first != UInt8(ascii: "+"), whole.first != UInt8(ascii: "-"),
+            let numerator = Integer(String(decoding: Array(whole) + Array(part), as: UTF8.self)),
+            let denominator = Integer("1" + String(repeating: "0", count: part.count))
         else { return nil }
-        self.init(reducing: negative ? -whole : whole, denominator: scale)
+        self = Self(negative ? -numerator : numerator) * Self(reduced: .one, denominator: denominator)
     }
 }
 
@@ -404,18 +401,26 @@ extension Rational {
 extension Rational {
     public init(seconds duration: Swift::Duration) {
         let (seconds, attoseconds) = duration.components
-        self = Self(Integer(seconds)) + Self(reducing: Integer(attoseconds), denominator: Integer(1_000_000_000_000_000_000 as Int64))
+        let second = Integer(1_000_000_000_000_000_000 as Int64)
+        self = Self(Integer(seconds) * second + Integer(attoseconds)) * Self(reduced: .one, denominator: second)
     }
 }
 
 extension Rational: Swift::ExpressibleByFloatLiteral {
     public init(floatLiteral value: Swift::Double) {
-        let parts = value.description.split(separator: "e", maxSplits: 1)
-        self = Self.trapping { () throws(Error) in
-            guard let digits = parts.first.flatMap({ Self(String($0)) }) else { throw .unrepresentable }
-            guard parts.count == 2 else { return digits }
-            guard let exponent = Int(String(parts[1])) else { throw .unrepresentable }
-            return try digits * Self(10).raised(to: exponent)
+        do throws(Error) {
+            try self.init(scientific: value.description)
+        } catch {
+            preconditionFailure()
         }
+    }
+
+    private init(scientific text: String) throws(Error) {
+        let parts = text.split(separator: "e", maxSplits: 1)
+        guard
+            let digits = parts.first.flatMap({ Self(String($0)) }),
+            let exponent = Int(parts.dropFirst().first ?? "0")
+        else { throw .unrepresentable }
+        self = exponent == 0 ? digits : try digits * Self(10).raised(to: exponent)
     }
 }

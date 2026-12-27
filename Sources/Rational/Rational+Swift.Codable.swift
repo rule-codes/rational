@@ -14,7 +14,7 @@ import Integer
                     debugDescription: "Rational denominator must be positive"
                 )
             }
-            self.init(reducing: n, denominator: d)
+            try self.init(reducing: n, denominator: d)
         }
         public func encode(to encoder: any Encoder) throws {
             var values = encoder.container(keyedBy: CodingKeys.self)

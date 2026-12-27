@@ -4,18 +4,12 @@
     import Testing
 
     extension Allocations {
-        // WHY: never mutated after init; the count reads it so the call is not folded at compile time.
-        nonisolated(unsafe) static let fraction: Rational = Rational("3/4") ?? .zero
-        // WHY: never mutated after init; the count reads it so the call is not folded at compile time.
-        nonisolated(unsafe) static let other: Rational = Rational("-5/6") ?? .zero
-        // WHY: never mutated after init; the count reads it so the call is not folded at compile time.
-        nonisolated(unsafe) static let square: Rational = Rational("9/4") ?? .zero
-        // WHY: never mutated after init; the count reads it so the call is not folded at compile time.
-        nonisolated(unsafe) static let whole: Rational = Rational(3)
-        // WHY: never mutated after init; the count reads it so the call is not folded at compile time.
-        nonisolated(unsafe) static let eight: Swift.Int = 8
-        // WHY: never mutated after init; the count reads it so the call is not folded at compile time.
-        nonisolated(unsafe) static let real: Swift.Double = 1.5
+        static let fraction: Rational = Rational("3/4") ?? .zero
+        static let other: Rational = Rational("-5/6") ?? .zero
+        static let square: Rational = Rational("9/4") ?? .zero
+        static let whole: Rational = Rational(3)
+        static let eight: Swift.Int = 8
+        static let real: Swift.Double = 1.5
 
         @Test
         func `Rational.+(_:_:) adds over a common denominator`() {

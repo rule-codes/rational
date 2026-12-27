@@ -1,5 +1,6 @@
 import Integer
 import Rational
+import Standard_Library_Extensions_Test_Support
 import Testing
 
 enum `Rational Floating Point Tests` {}
@@ -92,6 +93,11 @@ extension `Rational Floating Point Tests` {
             for value in [Double.nan, .infinity, -.infinity] {
                 #expect(throws: Rational.Error.unrepresentable) { try Rational(exactly: value) }
             }
+        }
+
+        @Test func `A value whose exponent no integer in memory can hold is unrepresentable`() throws {
+            #expect(throws: Rational.Error.unrepresentable) { try Rational(exactly: Distant(near: 1.5)) }
+            #expect(try Rational(exactly: Distant(near: 0)) == .zero)
         }
 
         @Test func `Floating point initializers equal approximation`() throws {
@@ -250,5 +256,71 @@ extension `Rational Floating Point Tests` {
             #expect((-Rational.one).root(UInt64.max) == -Rational.one)
             #expect(Rational(2).root(UInt64.max) == nil)
         }
+    }
+}
+
+extension `Rational Floating Point Tests` {
+    @Suite struct `A ratio of two integers reads as a division of floating point values does` {
+        @Test func `A zero denominator gives an infinity or no number`() {
+            #expect(Rational.approximation(of: 3, over: 0, as: Double.self) == .infinity)
+            #expect(Rational.approximation(of: -3, over: 0, as: Double.self) == -.infinity)
+            #expect(Rational.approximation(of: 0, over: 0, as: Double.self).isNaN)
+            #expect(Rational.approximation(of: 3, over: 0, scaled: Double.self) == (.infinity, 0))
+            #expect(Rational.approximation(of: -3, over: 0, scaled: Double.self) == (-.infinity, 0))
+            #expect(Rational.approximation(of: 0, over: 0, scaled: Double.self).significand.isNaN)
+        }
+
+        @Test func `A negative denominator turns the sign`() {
+            #expect(Rational.approximation(of: 3, over: -2, as: Double.self) == -1.5)
+            #expect(Rational.approximation(of: -3, over: -2, as: Double.self) == 1.5)
+            #expect(Rational.approximation(of: 3, over: -2, scaled: Double.self) == (-1.5, 0))
+            #expect(Rational.approximation(of: -3, over: -2, scaled: Double.self) == (1.5, 0))
+        }
+    }
+
+    @Suite struct `Approximation holds at the ends of a format` {
+        @Test func `Every subnormal Float16 and its halfway points round to even`() throws {
+            let halves = powerOfTwo(25)
+            for count in 0...2048 {
+                let value = try Rational(numerator: Integer(count), denominator: halves).approximation(as: Float16.self)
+                let even = count % 4 == 3 ? count / 2 + 1 : count / 2
+                #expect(value.bitPattern == UInt16(even))
+            }
+        }
+
+        @Test func `A wide ratio beside a subnormal halfway point rounds to its own side`() throws {
+            let share = powerOfTwo(300)
+            let whole = share * powerOfTwo(1075)
+            for count in [1, 2, 3, 4, 5, 1001] {
+                let middle = Integer(2 * count + 1) * share
+                let below = try Rational(numerator: middle - 1, denominator: whole)
+                let above = try Rational(numerator: middle + 1, denominator: whole)
+                #expect(below.approximation(as: Double.self).bitPattern == UInt64(count))
+                #expect(above.approximation(as: Double.self).bitPattern == UInt64(count + 1))
+            }
+        }
+
+        @Test func `A ratio just below a power of two rounds up to it`() throws {
+            let share = powerOfTwo(200)
+            let value = try Rational(numerator: share * 4 - 1, denominator: share)
+            #expect(value.approximation(as: Double.self) == 4)
+            #expect(value.approximation(as: Float.self) == 4)
+            let scaled = value.approximation(scaled: Double.self)
+            #expect(Double(sign: .plus, exponent: scaled.exponent, significand: scaled.significand) == 4)
+        }
+    }
+
+    @Suite struct `A float literal states a finite number` {
+        @Test func `The largest finite value reads as its shortest decimal`() throws {
+            let largest = Rational(floatLiteral: .greatestFiniteMagnitude)
+            #expect(largest == (try Rational(17_976_931_348_623_157).multiplied(by: Rational(10).raised(to: 292))))
+        }
+
+        #if os(macOS) || os(Linux) || os(Windows)
+            @Test(.hang) func `An infinite value and no number stop the program`() async {
+                await #expect(processExitsWith: .failure) { _ = Rational(floatLiteral: .infinity) }
+                await #expect(processExitsWith: .failure) { _ = Rational(floatLiteral: .nan) }
+            }
+        #endif
     }
 }
